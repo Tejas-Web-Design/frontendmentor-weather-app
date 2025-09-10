@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open-Meteo Weather App — Frontend Mentor Hackathon</title>
+  <meta name="description" content="Responsive Weather App using Open-Meteo API. Search, unit toggle, 7-day & hourly forecasts." />
+  <style>
+    /* Simple reset */
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial;color:#0f172a;background:linear-gradient(180deg,#e6f0ff 0%,#ffffff 100%);}
+    .container{max-width:1100px;margin:24px auto;padding:20px}
+
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#7dd3fc);display:flex;align-items:center;justify-content:center;color:white;font-weight:700}
+    h1{font-size:18px}
+
+    /* Search */
+    .searchBar{display:flex;gap:8px;align-items:center}
+    .searchBar input{padding:10px 12px;border-radius:10px;border:1px solid rgba(15,23,42,0.08);min-width:220px;font-size:14px}
+    .searchBar button{padding:10px 12px;border-radius:10px;border:none;background:#2563eb;color:#fff;cursor:pointer}
+    .searchBar button:focus,.searchBar button:hover{filter:brightness(.95)}
+
+    /* Main layout */
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px;margin-top:18px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+
+    .card{background:white;border-radius:14px;padding:16px;box-shadow:0 6px 20px rgba(15,23,42,0.06)}
+    .current{display:flex;gap:16px;align-items:center}
+    .current .icon{width:96px;height:96px;border-radius:12px;background:linear-gradient(180deg,#fbf7ff,#eef2ff);display:flex;align-items:center;justify-content:center;font-size:36px}
+    .current .meta{display:flex;flex-direction:column}
+    .temp{font-size:36px;font-weight:700}
+    .desc{color:#334155;margin-top:6px}
+    .metrics{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+    .metric{background:#f8fafc;padding:8px;border-radius:10px;font-size:13px}
+
+    /* Forecast lists */
+    .forecastList{display:flex;gap:8px;overflow:auto;padding-top:10px}
+    .dayCard{min-width:92px;padding:10px;border-radius:10px;background:#f8fafc;text-align:center}
+    .dayCard.active{background:linear-gradient(180deg,#2563eb,#7dd3fc);color:white}
+
+    /* Hourly chart (simple) */
+    .hourly{margin-top:12px}
+    .hourRow{display:flex;gap:8px;overflow:auto;padding:8px}
+    .hourCell{min-width:68px;padding:8px;background:#f8fafc;border-radius:10px;text-align:center}
+
+    /* Unit controls */
+    .controls{display:flex;gap:8px;align-items:center}
+    select{padding:8px;border-radius:10px;border:1px solid rgba(15,23,42,0.08)}
+
+    footer{margin-top:14px;text-align:center;color:#475569;font-size:13px}
+
+    /* accessibility focus */
+    button:focus,input:focus,select:focus{outline:3px solid rgba(37,99,235,0.18);outline-offset:2px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">WM</div>
+        <div>
+          <h1>WeatherMate</h1>
+          <div style="font-size:12px;color:#64748b">Powered by Open-Meteo</div>
+        </div>
+      </div>
+
+      <div class="searchBar" role="search">
+        <input id="searchInput" placeholder="Search city or place (e.g. London)" aria-label="Search location" />
+        <button id="searchBtn">Search</button>
+        <select id="unitSelect" title="Units" aria-label="Units">
+          <option value="metric">Metric (°C, km/h, mm)</option>
+          <option value="imperial">Imperial (°F, mph, in)</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="card mainCard" aria-live="polite">
+        <div id="currentSection">
+          <div class="current">
+            <div class="icon" id="currentIcon">--</div>
+            <div class="meta">
+              <div style="display:flex;gap:12px;align-items:center">
+                <div class="temp" id="currentTemp">--</div>
+                <div style="font-size:14px;color:#64748b" id="locationName">--</div>
+              </div>
+              <div class="desc" id="currentDesc">--</div>
+              <div class="metrics" id="metricsRow"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px">
+          <h3 style="font-size:15px;margin-bottom:8px">7-day forecast</h3>
+          <div id="dailyList" class="forecastList" role="list"></div>
+        </div>
+
+        <div class="hourly card" style="margin-top:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h3 style="font-size:15px">Hourly — <span id="selectedDayLabel">Today</span></h3>
+            <div style="font-size:13px;color:#64748b">Tap a day to see hourly details</div>
+          </div>
+          <div id="hourlySelector" class="hourRow"></div>
+        </div>
+      </section>
+
+      <aside class="card">
+        <h3 style="font-size:16px;margin-bottom:12px">Details</h3>
+        <div style="font-size:14px;color:#475569">
+          <p><strong>Geolocation:</strong> <span id="geoCoords">—</span></p>
+          <p><strong>Timezone:</strong> <span id="tzName">—</span></p>
+          <p><strong>Last update:</strong> <span id="lastUpdate">—</span></p>
+        </div>
+
+        <hr style="margin:12px 0" />
+        <button id="useGeo" style="padding:10px;border-radius:10px;border:none;background:#0ea5e9;color:white;cursor:pointer">Use my location</button>
+        <p style="font-size:13px;color:#64748b;margin-top:10px">Tip: press the unit selector to switch Metric/Imperial. Focus and hover states are supported.</p>
+      </aside>
+    </main>
+
+    <footer>
+      Created for Frontend Mentor 30-Day Hackathon — Open-Meteo used for API data
+    </footer>
+  </div>
+
+  <script>
+    // -------------------- Configuration --------------------
+    const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+    const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+
+    // DOM
+    const searchInput = document.getElementById('searchInput');
+    const searchBtn = document.getElementById('searchBtn');
+    const unitSelect = document.getElementById('unitSelect');
+    const currentTemp = document.getElementById('currentTemp');
+    const currentIcon = document.getElementById('currentIcon');
+    const currentDesc = document.getElementById('currentDesc');
+    const locationName = document.getElementById('locationName');
+    const metricsRow = document.getElementById('metricsRow');
+    const dailyList = document.getElementById('dailyList');
+    const hourlySelector = document.getElementById('hourlySelector');
+    const selectedDayLabel = document.getElementById('selectedDayLabel');
+    const geoCoords = document.getElementById('geoCoords');
+    const tzName = document.getElementById('tzName');
+    const lastUpdate = document.getElementById('lastUpdate');
+    const useGeoBtn = document.getElementById('useGeo');
+
+    // State
+    let state = {
+      units: 'metric', // metric or imperial
+      place: null,
+      forecast: null,
+      timezone: 'auto',
+      selectedDayIndex: 0
+    };
+
+    // Utility: map Open-Meteo weathercode to an emoji + short desc
+    function weatherCodeToIcon(code){
+      // simplified mapping from open-meteo weathercode
+      if(code === null || code === undefined) return {icon:'❓',text:'Unknown'};
+      if(code === 0) return {icon:'☀️',text:'Clear'};
+      if([1,2].includes(code)) return {icon:'⛅',text:'Partly cloudy'};
+      if(code === 3) return {icon:'☁️',text:'Overcast'};
+      if([45,48].includes(code)) return {icon:'🌫️',text:'Fog'};
+      if([51,53,55,56,57].includes(code)) return {icon:'🌦️',text:'Drizzle'};
+      if([61,63,65,66,67].includes(code)) return {icon:'🌧️',text:'Rain'};
+      if([71,73,75,77].includes(code)) return {icon:'🌨️',text:'Snow'};
+      if([80,81,82].includes(code)) return {icon:'⛈️',text:'Rain showers'};
+      if([95,96,99].includes(code)) return {icon:'🌩️',text:'Thunderstorm'};
+      return {icon:'🌈',text:'Mixed'};
+    }
+
+    // Convert units for display
+    function formatTemp(celsius){
+      if(state.units === 'metric') return Math.round(celsius) + '°C';
+      // convert to F
+      const f = (celsius * 9/5) + 32;
+      return Math.round(f) + '°F';
+    }
+    function formatWind(msOrKmh){
+      // We'll assume we get km/h from API (open-meteo default windspeed_unit=kmh when units=metric)
+      if(state.units === 'metric') return Math.round(msOrKmh) + ' km/h';
+      // convert km/h to mph
+      const mph = msOrKmh * 0.621371;
+      return Math.round(mph) + ' mph';
+    }
+    function formatPrecip(mm){
+      if(state.units === 'metric') return (Math.round(mm*10)/10) + ' mm';
+      // convert mm to inches
+      const inch = mm/25.4;
+      return (Math.round(inch*100)/100) + ' in';
+    }
+
+    // Display helpers
+    function showLoading(){
+      currentTemp.textContent = 'Loading...';
+      currentIcon.textContent = '⏳';
+      currentDesc.textContent='Fetching weather data';
+    }
+
+    function showError(msg){
+      currentTemp.textContent = '--';
+      currentIcon.textContent = '⚠️';
+      currentDesc.textContent = msg;
+    }
+
+    // Fetch location using geocoding API
+    async function geocode(query){
+      const url = new URL(GEOCODE_URL);
+      url.searchParams.set('name', query);
+      url.searchParams.set('count', 5);
+      try{
+        const res = await fetch(url.toString());
+        if(!res.ok) throw new Error('Geocoding failed');
+        const data = await res.json();
+        return data.results || [];
+      }catch(e){
+        console.error(e);
+        return [];
+      }
+    }
+
+    // Fetch forecast for lat/lon
+    async function fetchForecast(lat, lon, timezone='auto'){
+      // request a set of fields: current_weather, hourly (temp, apparent temp, humidity, precipitation, windspeed), daily (max/min temps, weathercode)
+      const url = new URL(FORECAST_URL);
+      url.searchParams.set('latitude', lat);
+      url.searchParams.set('longitude', lon);
+      url.searchParams.set('timezone', timezone);
+      url.searchParams.set('current_weather', 'true');
+      url.searchParams.set('hourly', 'temperature_2m,apparent_temperature,relativehumidity_2m,precipitation,windspeed_10m,weathercode');
+      url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,weathercode,precipitation_sum');
+      // prefer metric base; we'll convert for imperial display client-side
+      url.searchParams.set('windspeed_unit','kmh');
+      url.searchParams.set('precipitation_unit','mm');
+
+      const res = await fetch(url.toString());
+      if(!res.ok) throw new Error('Forecast fetch failed');
+      return await res.json();
+    }
+
+    // Render functions
+    function renderCurrent(data, place){
+      const cw = data.current_weather || {};
+      const iconObj = weatherCodeToIcon(cw.weathercode);
+      currentIcon.textContent = iconObj.icon;
+      currentDesc.textContent = iconObj.text + ' • Wind ' + formatWind(cw.windspeed);
+      currentTemp.textContent = formatTemp(cw.temperature);
+      locationName.textContent = place.name + (place.country ? ', ' + place.country : '');
+
+      // Metrics
+      metricsRow.innerHTML = '';
+      // find index for current hour in hourly time array
+      const tIndex = data.hourly.time.indexOf(cw.time);
+      if(tIndex !== -1){
+        const feels = data.hourly.apparent_temperature[tIndex];
+        const hum = data.hourly.relativehumidity_2m[tIndex];
+        const precip = data.hourly.precipitation[tIndex];
+        const wind = data.hourly.windspeed_10m[tIndex];
+
+        const pieces = [
+          {label:'Feels', value:formatTemp(feels)},
+          {label:'Humidity', value:hum + '%'},
+          {label:'Wind', value:formatWind(wind)},
+          {label:'Precip', value:formatPrecip(precip)}
+        ];
+        pieces.forEach(p=>{
+          const el = document.createElement('div');
+          el.className='metric';
+          el.textContent = p.label + ' • ' + p.value;
+          metricsRow.appendChild(el);
+        });
+      }
+
+      // aside details
+      geoCoords.textContent = `${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`;
+      tzName.textContent = data.timezone || '—';
+      lastUpdate.textContent = new Date().toLocaleString();
+    }
+
+    function renderDaily(data){
+      const days = data.daily.time.map((t,i)=>({
+        time:t,
+        max:data.daily.temperature_2m_max[i],
+        min:data.daily.temperature_2m_min[i],
+        code:data.daily.weathercode[i]
+      }));
+      dailyList.innerHTML='';
+      days.forEach((d,i)=>{
+        const el = document.createElement('div');
+        el.className='dayCard' + (i===state.selectedDayIndex ? ' active':'');
+        el.setAttribute('role','button');
+        el.setAttribute('tabindex','0');
+        const date = new Date(d.time);
+        const weekday = date.toLocaleDateString(undefined,{weekday:'short'});
+        const icon = weatherCodeToIcon(d.code).icon;
+        el.innerHTML = `<div style="font-weight:600">${weekday}</div><div style="font-size:13px">${formatTemp(d.max)}</div><div style="font-size:12px;color:#64748b">${formatTemp(d.min)}</div><div style="margin-top:6px">${icon}</div>`;
+        el.addEventListener('click',()=>{ state.selectedDayIndex = i; updateHourlyForSelectedDay(); highlightSelectedDay(); });
+        el.addEventListener('keydown',(e)=>{ if(e.key==='Enter'){state.selectedDayIndex=i; updateHourlyForSelectedDay(); highlightSelectedDay();} });
+        dailyList.appendChild(el);
+      });
+    }
+
+    function highlightSelectedDay(){
+      Array.from(dailyList.children).forEach((ch,idx)=>{
+        if(idx===state.selectedDayIndex) ch.classList.add('active'); else ch.classList.remove('active');
+      });
+    }
+
+    function updateHourlyForSelectedDay(){
+      if(!state.forecast) return;
+      const dailyTime = state.forecast.daily.time[state.selectedDayIndex];
+      selectedDayLabel.textContent = new Date(dailyTime).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+
+      const hourly = state.forecast.hourly;
+      hourlySelector.innerHTML='';
+      // find entries where date matches selected day
+      hourly.time.forEach((t,idx)=>{
+        const dt = new Date(t);
+        const dayDate = new Date(dailyTime);
+        if(dt.getFullYear()===dayDate.getFullYear() && dt.getMonth()===dayDate.getMonth() && dt.getDate()===dayDate.getDate()){
+          const cell = document.createElement('div');
+          cell.className='hourCell';
+          const hourLabel = dt.toLocaleTimeString([], {hour:'numeric',hour12:true});
+          const temp = hourly.temperature_2m[idx];
+          const code = hourly.weathercode[idx];
+          const icon = weatherCodeToIcon(code).icon;
+          cell.innerHTML = `<div style="font-size:13px">${hourLabel}</div><div style="font-weight:700;margin:8px 0">${formatTemp(temp)}</div><div style="font-size:20px">${icon}</div><div style="font-size:12px;margin-top:6px">${formatPrecip(hourly.precipitation[idx])}</div>`;
+          hourlySelector.appendChild(cell);
+        }
+      });
+    }
+
+    // Main flow: search & display
+    async function lookupAndShow(query){
+      if(!query) return;
+      showLoading();
+      const places = await geocode(query);
+      if(!places || places.length===0){ showError('Location not found. Try another search.'); return; }
+      // pick first match (could be enhanced with dropdown)
+      const place = places[0];
+      state.place = place;
+      try{
+        const data = await fetchForecast(place.latitude, place.longitude, 'auto');
+        state.forecast = data;
+        renderCurrent(data, place);
+        renderDaily(data);
+        updateHourlyForSelectedDay();
+      }catch(e){
+        console.error(e);
+        showError('Unable to fetch weather.');
+      }
+    }
+
+    // Event listeners
+    searchBtn.addEventListener('click', ()=> lookupAndShow(searchInput.value.trim()));
+    searchInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter') lookupAndShow(searchInput.value.trim()); });
+
+    unitSelect.addEventListener('change', (e)=>{ state.units = e.target.value; if(state.forecast && state.place){ renderCurrent(state.forecast, state.place); renderDaily(state.forecast); updateHourlyForSelectedDay(); } });
+
+    useGeoBtn.addEventListener('click', ()=>{
+      if(!navigator.geolocation) return alert('Geolocation not supported');
+      navigator.geolocation.getCurrentPosition(async (pos)=>{
+        const lat = pos.coords.latitude; const lon = pos.coords.longitude;
+        // try reverse geocode via geocoding API (search with latitude/longitude requires name param; Open-Meteo supports "reverse"? to keep simple we call geocoding with 'name=' lat,lon to get nearest place - simpler: set place object directly)
+        const place = {name:'Your location',latitude:lat,longitude:lon,country:''};
+        state.place = place;
+        try{
+          const data = await fetchForecast(lat, lon, 'auto');
+          state.forecast = data;
+          renderCurrent(data, place);
+          renderDaily(data);
+          updateHourlyForSelectedDay();
+        }catch(e){showError('Unable to fetch weather for your location');}
+      }, (err)=>{ alert('Unable to get location — please allow location access or search manually.'); });
+    });
+
+    // On first load, show a sample location
+    (function init(){
+      // default sample: New Delhi
+      lookupAndShow('New Delhi');
+    })();
+
+  </script>
+
+  <!--
+    README / Notes:
+    - Single-file demo implementing required features: search (geocoding), current weather, metrics, 7-day and hourly forecast, unit toggle.
+    - API used: Open-Meteo (geocoding-api.open-meteo.com and api.open-meteo.com)
+    - To improve: add a nicer weather icon set, caching for repeated locations, favorites, compare, accessibility improvements, keyboard navigation for lists, and better reverse geocoding for 'Use my location'.
+    - Deployment: just host this HTML on Netlify/Vercel/GitHub Pages.
+  -->
+</body>
+</html>
